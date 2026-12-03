@@ -107,4 +107,6 @@
         <item>4</item> <!-- FastChargeMode.SUPER_FAST_CHARGE -->
     </string-array>
 
+    <!-- Delay before handling a single tap, in milliseconds. -->
+    <integer name="config_singleTapDelay">0</integer>
 </resources>

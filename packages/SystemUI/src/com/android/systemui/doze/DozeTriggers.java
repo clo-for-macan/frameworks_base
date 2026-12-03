@@ -30,6 +30,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.hardware.display.AmbientDisplayConfiguration;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.os.UserHandle;
 import android.os.VibrationAttributes;
@@ -117,6 +119,9 @@ public class DozeTriggers implements DozeMachine.Part {
     private final UiEventLogger mUiEventLogger;
     private final VibratorHelper mVibratorHelper;
     private final Vibrator mVibrator;
+    private final Handler mTapHandler = new Handler(Looper.getMainLooper());
+    private final int mSingleTapDelay;
+    private Runnable mPendingSingleTap;
 
     private long mNotificationPulseTime;
     private Runnable mAodInterruptRunnable;
@@ -246,6 +251,8 @@ public class DozeTriggers implements DozeMachine.Part {
         mSelectedUserInteractor = selectedUserInteractor;
         mVibratorHelper = vibratorHelper;
         mVibrator = mContext.getSystemService(Vibrator.class);
+        mSingleTapDelay = mContext.getResources().getInteger(
+                com.android.internal.R.integer.config_singleTapDelay);
     }
 
     @Override
@@ -352,8 +359,18 @@ public class DozeTriggers implements DozeMachine.Part {
                     return;
                 }
                 if (isTap) {
-                    onSingleTap(screenX, screenY);
+                    if (mSingleTapDelay <= 0) {
+                        onSingleTap(screenX, screenY);
+                    } else {
+                        cancelPendingSingleTap();
+                        mPendingSingleTap = () -> {
+                            mPendingSingleTap = null;
+                            onSingleTap(screenX, screenY);
+                        };
+                        mTapHandler.postDelayed(mPendingSingleTap, mSingleTapDelay);
+                    }
                 } else if (isDoubleTap) {
+                    cancelPendingSingleTap();
                     mDozeHost.onSlpiTap(screenX, screenY);
                     gentleWakeUp(pulseReason);
                 } else if (isPickup) {
@@ -388,6 +405,13 @@ public class DozeTriggers implements DozeMachine.Part {
             final boolean withinVibrationThreshold =
                     timeSinceNotification < mDozeParameters.getPickupVibrationThreshold();
             mDozeLog.tracePickupWakeUp(withinVibrationThreshold);
+        }
+    }
+
+    private void cancelPendingSingleTap() {
+        if (mPendingSingleTap != null) {
+            mTapHandler.removeCallbacks(mPendingSingleTap);
+            mPendingSingleTap = null;
         }
     }
 
@@ -586,6 +610,7 @@ public class DozeTriggers implements DozeMachine.Part {
                 break;
             case DOZE_SUSPEND_TRIGGERS:
             case FINISH:
+                cancelPendingSingleTap();
                 stopListeningToAllTriggers();
                 break;
             default:

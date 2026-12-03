@@ -69,4 +69,6 @@
     <java-symbol type="array" name="charging_speed_entries" />
     <java-symbol type="array" name="charging_speed_values" />
 
+    <!-- Delay before handling a single tap, in milliseconds. -->
+    <java-symbol type="integer" name="config_singleTapDelay" />
 </resources>
